@@ -20,6 +20,9 @@ import { ThemeMenu } from "./theme-menu";
 const count = (n: number) => n.toLocaleString();
 // Whole seconds read better than the shared helper's "0.4min" for page times.
 const seconds = (ms: number) => `${Math.round(ms / 1000).toLocaleString()}s`;
+// Lets a long path wrap after "/" or "-" on phones instead of pushing the number columns off screen.
+const breakable = (path: string) =>
+  path.split(/(?<=[/-])/).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]));
 const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : EMPTY_VALUE);
 const dayLabel = (day: unknown) =>
   new Date(`${day}T00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -83,7 +86,7 @@ export function Dashboard() {
 
   if (error && !stats) {
     return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col justify-center px-4">
+      <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col justify-center px-3 sm:px-4">
         <Empty reason="error">
           <EmptyHeader>
             <EmptyTitle>Stats did not load</EmptyTitle>
@@ -99,7 +102,7 @@ export function Dashboard() {
   const pages = stats?.pages ?? [];
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6">
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-3 py-6 sm:px-4">
       <header className="flex flex-wrap items-center gap-3">
         {/* Full width on phones, so the controls get their own row under the title. */}
         <h1 className="w-full type-title sm:me-auto sm:w-auto">{name ?? APP_NAME}</h1>
@@ -109,7 +112,9 @@ export function Dashboard() {
             value={stats.site}
             onValueChange={(key) => key && chooseSite(key)}
           >
-            <SelectTrigger size="sm" aria-label="App" className="w-40"><SelectValue /></SelectTrigger>
+            <SelectTrigger size="sm" aria-label="App" className="min-w-0 flex-1 sm:w-40 sm:flex-none">
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent size="sm">
               {stats.sites.map((s) => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}
             </SelectContent>
@@ -184,7 +189,7 @@ export function Dashboard() {
           ) : pages.length ? (
             pages.map((p) => (
               <TableRow key={p.path}>
-                <TableCell mono>{p.path}</TableCell>
+                <TableCell mono className="whitespace-normal">{breakable(p.path)}</TableCell>
                 <TableCell numeric>{count(p.pageviews)}</TableCell>
                 <TableCell numeric className="hidden sm:table-cell">{count(p.visitors)}</TableCell>
                 <TableCell numeric>{p.engaged ? seconds(p.avg_ms) : EMPTY_VALUE}</TableCell>
@@ -241,7 +246,7 @@ function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-6 px-4">
+    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-6 px-3 sm:px-4">
       <h1 className="type-title">Sign in to {APP_NAME}</h1>
       <Form errors={errors} pending={pending} onFormSubmit={submit}>
         <Field name="password">
