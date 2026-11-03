@@ -6,7 +6,9 @@
   "compatibility_date": "2026-11-03",
   "observability": { "enabled": true },
   // Static dashboard export (and tracker script s.js) built by `pnpm build` at the repo root.
-  "assets": { "directory": "../dashboard/out" },
+  "assets": { "directory": "../dashboard/out", "binding": "ASSETS" },
+  // Sign-in attempts per client address; namespace_id is any number unique within the account.
+  "ratelimits": [{ "name": "LOGIN_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
   "d1_databases": [
     {
       "binding": "DB",

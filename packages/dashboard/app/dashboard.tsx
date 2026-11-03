@@ -19,6 +19,8 @@ import { cn } from "@/lib/glaze/utils";
 import { Morph } from "./morph";
 import { ThemeMenu } from "./theme-menu";
 
+// Next prefixes pages and assets with basePath but not fetch URLs.
+const API = `${process.env.NEXT_PUBLIC_BASE_PATH}/api`;
 const count = (n: number) => n.toLocaleString();
 // Whole seconds read better than the shared helper's "0.4min" for page times.
 const seconds = (ms: number) => `${Math.round(ms / 1000).toLocaleString()}s`;
@@ -89,7 +91,7 @@ export function Dashboard() {
       if (site) query.set("site", site);
       if (filters.source !== null) query.set("ref", filters.source);
       if (filters.path !== null) query.set("page", filters.path);
-      const res = await fetch(`/api/stats?${query}`);
+      const res = await fetch(`${API}/stats?${query}`);
       if (res.status === 401) return setSignedOut(true);
       if (!res.ok) throw new Error((await res.text()) || `HTTP ${res.status}`);
       setStats(await res.json());
@@ -150,7 +152,7 @@ export function Dashboard() {
   }
 
   async function signOut() {
-    await fetch("/api/logout", { method: "POST" });
+    await fetch(`${API}/logout`, { method: "POST" });
     setStats(null);
     setSignedOut(true);
   }
@@ -378,7 +380,7 @@ function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   async function submit(values: Record<string, unknown>) {
     setPending(true);
     try {
-      const res = await fetch("/api/login", { method: "POST", body: JSON.stringify({ password: values.password }) });
+      const res = await fetch(`${API}/login`, { method: "POST", body: JSON.stringify({ password: values.password }) });
       if (res.ok) return onSignedIn();
       setErrors({
         password: res.status === 401 ? "That password is not right. Check DASHBOARD_PASSWORD." : await res.text(),

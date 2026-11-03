@@ -8,3 +8,5 @@ out/
 .DS_Store
 packages/dashboard/public/s.js
 .ui-review/
+
+.env

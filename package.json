@@ -6,6 +6,6 @@
     "build": "pnpm --filter tracker build && pnpm --filter dashboard build",
     "dev": "pnpm build && pnpm --filter worker dev",
     "setup": "bash scripts/setup.sh",
-    "deploy": "pnpm build && pnpm --filter worker exec wrangler d1 migrations apply DB --remote && pnpm --filter worker exec wrangler deploy"
+    "deploy": "bash scripts/deploy.sh"
   }
 }

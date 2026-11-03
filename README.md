@@ -96,6 +96,25 @@ npx wrangler secret put DASHBOARD_PASSWORD
 echo '{"portfolio":["https://example.com"]}' | npx wrangler secret put SITES
 ```
 
+Build settings go in a root `.env` (copy `.env.example`), which `pnpm run setup` and `pnpm run deploy` read. The only one is `BASE_PATH`, below.
+
+Sign-in is limited to 10 attempts a minute per client address.
+
+## Serving under a path
+
+To open the dashboard at a path on a site you already run, such as `https://example.com/analytics`, set `BASE_PATH=/analytics` in `.env`, run `pnpm run deploy`, and have that site proxy the path to the Worker, keeping the prefix. On Vercel with Next.js, in the site's `next.config`:
+
+```js
+async rewrites() {
+  return [
+    { source: "/analytics", destination: "https://tern.<your-subdomain>.workers.dev/analytics" },
+    { source: "/analytics/:path*", destination: "https://tern.<your-subdomain>.workers.dev/analytics/:path*" },
+  ];
+},
+```
+
+The Worker strips the prefix, scopes the sign-in cookie to that path, and still answers on its own `workers.dev` address. The site can also load the tracker first-party, which ad blockers are less likely to block: `<script defer src="/analytics/s.js" data-site="portfolio"></script>`. Visitor country then comes from Vercel's `x-vercel-ip-country` header, since Cloudflare only sees Vercel's servers.
+
 Requests from an unlisted origin get a 403. Known bots get a 204 and are not stored. IPs are never stored.
 
 ## Privacy notice

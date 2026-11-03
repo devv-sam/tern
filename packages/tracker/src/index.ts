@@ -7,7 +7,8 @@ const OPTOUT_KEY = `${APP_NAME}_optout`;
 
 const script = document.currentScript as HTMLScriptElement | null;
 const site = script?.dataset.site;
-const endpoint = new URL("/collect", script?.src ?? location.href).href;
+// Relative to the script, so a copy served under a proxied path (site.com/analytics/s.js) posts to that path too.
+const endpoint = (script?.src ? new URL("collect", script.src) : new URL("/collect", location.href)).href;
 
 const newId = () =>
   crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36);

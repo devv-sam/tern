@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# First-time setup for a new install. Run `npx wrangler login` first. Safe to re-run.
+# First-time setup for a new install. Run `npx wrangler login` first. Safe to re-run. Reads optional settings from .env.
 set -euo pipefail
-cd "$(dirname "$0")/../packages/worker"
+cd "$(dirname "$0")/.."
+if [ -f .env ]; then set -a; . ./.env; set +a; fi
 
-pnpm -C ../.. install
-pnpm -C ../.. build
+pnpm install
+pnpm build
+cd packages/worker
 # The first deploy creates the D1 database and binds it by name, so it has to come before migrations.
-npx wrangler deploy
+npx wrangler deploy --var "BASE_PATH:${BASE_PATH:-}"
 npx wrangler d1 migrations apply DB --remote
 
 echo

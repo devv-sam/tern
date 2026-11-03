@@ -23,13 +23,14 @@ async function same(a: string, b: string) {
 export const checkPassword = (given: string, password: string) => same(given, password);
 
 // The password is the signing key, so changing it signs everyone out.
-export async function sessionCookie(password: string, secure: boolean) {
+// path is the API path the dashboard calls, which includes any base path a proxy serves it under.
+export async function sessionCookie(password: string, secure: boolean, path: string) {
   const exp = Math.floor(Date.now() / 1000) + MAX_AGE_S;
   const value = `${exp}.${await hmac(password, String(exp))}`;
-  return `${COOKIE}=${value}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${MAX_AGE_S}${secure ? "; Secure" : ""}`;
+  return `${COOKIE}=${value}; Path=${path}; HttpOnly; SameSite=Strict; Max-Age=${MAX_AGE_S}${secure ? "; Secure" : ""}`;
 }
 
-export const clearCookie = `${COOKIE}=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0`;
+export const clearCookie = (path: string) => `${COOKIE}=; Path=${path}; HttpOnly; SameSite=Strict; Max-Age=0`;
 
 export async function isAuthed(request: Request, password: string) {
   const match = request.headers.get("Cookie")?.match(new RegExp(`(?:^|;\\s*)${COOKIE}=(\\d+)\\.([0-9a-f]+)`));

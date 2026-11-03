@@ -8,8 +8,16 @@ import { parseUA } from "./ua";
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
+    // BASE_PATH comes from `wrangler deploy --var`, so the generated Env type does not know it.
+    const base = (env as { BASE_PATH?: string }).BASE_PATH ?? "";
+    // Behind a proxy that keeps the base path (devvsam.com/analytics/...), strip it and route as if at the root.
+    const prefixed = base !== "" && (url.pathname === base || url.pathname.startsWith(`${base}/`));
+    if (prefixed) url.pathname = url.pathname.slice(base.length) || "/";
+    const prefix = prefixed ? base : "";
+
     if (request.method === "POST" && url.pathname === "/collect") return collect(request, env);
-    if (url.pathname.startsWith("/api/")) return api(request, env, url);
+    if (url.pathname.startsWith("/api/")) return api(request, env, url, prefix);
+    if (prefixed) return env.ASSETS.fetch(new Request(url, request));
     return new Response("not found", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;
@@ -37,7 +45,8 @@ async function collect(request: Request, env: Env): Promise<Response> {
   const full = {
     ...row,
     ts: Date.now(),
-    country: (request.cf?.country as string | undefined) ?? null,
+    // Through a Vercel rewrite, Cloudflare sees Vercel's server, so prefer the visitor country Vercel forwards.
+    country: request.headers.get("x-vercel-ip-country") ?? (request.cf?.country as string | undefined) ?? null,
     browser, os, device,
   };
   const cols = Object.keys(full);
@@ -57,21 +66,24 @@ function siteLabel(key: string, origins: string[]) {
   return host?.replace(/^www\./, "") ?? key;
 }
 
-async function api(request: Request, env: Env, url: URL): Promise<Response> {
+async function api(request: Request, env: Env, url: URL, prefix: string): Promise<Response> {
   const password = env.DASHBOARD_PASSWORD;
   if (!password) return new Response("DASHBOARD_PASSWORD is not set", { status: 500 });
   const route = `${request.method} ${url.pathname}`;
 
   if (route === "POST /api/login") {
+    // Behind a proxy every attempt shares the proxy's address, so the limit then applies to all attempts together.
+    const { success } = await env.LOGIN_LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "unknown" });
+    if (!success) return new Response("Too many attempts. Try again in a minute.", { status: 429 });
     const body = (await request.json().catch(() => null)) as { password?: unknown } | null;
     if (typeof body?.password !== "string" || !(await checkPassword(body.password, password))) {
       return new Response("wrong password", { status: 401 });
     }
-    const cookie = await sessionCookie(password, url.protocol === "https:");
+    const cookie = await sessionCookie(password, url.protocol === "https:", `${prefix}/api`);
     return new Response(null, { status: 204, headers: { "Set-Cookie": cookie } });
   }
   if (route === "POST /api/logout") {
-    return new Response(null, { status: 204, headers: { "Set-Cookie": clearCookie } });
+    return new Response(null, { status: 204, headers: { "Set-Cookie": clearCookie(`${prefix}/api`) } });
   }
   if (!(await isAuthed(request, password))) return new Response("unauthorized", { status: 401 });
 
