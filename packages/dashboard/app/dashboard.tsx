@@ -15,6 +15,7 @@ import {
   Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableLoading, TableRow,
 } from "@/components/glaze/ui/table";
 import { EMPTY_VALUE } from "@/lib/glaze/data";
+import { ThemeMenu } from "./theme-menu";
 
 const count = (n: number) => n.toLocaleString();
 // Whole seconds read better than the shared helper's "0.4min" for page times.
@@ -24,7 +25,10 @@ const dayLabel = (day: unknown) =>
   new Date(`${day}T00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 export function Dashboard() {
-  const [site, setSite] = useState<string | null>(null);
+  // The chosen app lives in the URL, so a reload or a bookmark keeps it.
+  const [site, setSite] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(location.search).get("site"),
+  );
   const [days, setDays] = useState<number>(30);
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -53,6 +57,19 @@ export function Dashboard() {
   useEffect(() => {
     load().catch(() => {});
   }, [load]);
+
+  // Titles drop the domain suffix ("devvsam.com" reads "devvsam"); the switcher keeps the full hostname.
+  const name = stats?.sites.find((s) => s.key === stats.site)?.label.replace(/\.[^.]+$/, "");
+  useEffect(() => {
+    document.title = name ? `${name} analytics` : APP_NAME;
+  }, [name]);
+
+  function chooseSite(key: string) {
+    setSite(key);
+    const url = new URL(location.href);
+    url.searchParams.set("site", key);
+    history.replaceState(null, "", url);
+  }
 
   async function signOut() {
     await fetch("/api/logout", { method: "POST" });
@@ -84,25 +101,21 @@ export function Dashboard() {
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6">
       <header className="flex flex-wrap items-center gap-3">
-        <h1 className="me-auto type-title">{stats?.site ?? APP_NAME}</h1>
+        {/* Full width on phones, so the controls get their own row under the title. */}
+        <h1 className="w-full type-title sm:me-auto sm:w-auto">{name ?? APP_NAME}</h1>
         {stats && stats.sites.length > 1 && (
-          <Select items={stats.sites.map((s) => ({ value: s, label: s }))} value={stats.site} onValueChange={setSite}>
-            <SelectTrigger size="sm" aria-label="Site" className="w-40"><SelectValue /></SelectTrigger>
+          <Select
+            items={stats.sites.map((s) => ({ value: s.key, label: s.label }))}
+            value={stats.site}
+            onValueChange={(key) => key && chooseSite(key)}
+          >
+            <SelectTrigger size="sm" aria-label="App" className="w-40"><SelectValue /></SelectTrigger>
             <SelectContent size="sm">
-              {stats.sites.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+              {stats.sites.map((s) => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}
             </SelectContent>
           </Select>
         )}
-        {/* On phones the range drops to its own row so Sign out stays beside the title. */}
-        <SegmentedControl
-          size="sm"
-          aria-label="Date range"
-          value={String(days)}
-          onValueChange={(v) => setDays(Number(v))}
-          className="order-last sm:order-none"
-        >
-          {RANGES.map((r) => <SegmentedControlItem key={r} value={String(r)}>{r} days</SegmentedControlItem>)}
-        </SegmentedControl>
+        <ThemeMenu />
         <Button size="sm" variant="secondary" onClick={signOut}>Sign out</Button>
       </header>
 
@@ -113,23 +126,29 @@ export function Dashboard() {
         </Alert>
       )}
 
-      <SkeletonSwap
-        loading={!totals}
-        label="Loading totals"
-        fallback={<SkeletonText type="heading" className="max-w-md" />}
-      >
-        {totals && (totals.visitors ? (
-          <p className="flex flex-wrap items-baseline gap-x-2">
-            <span className="type-heading data">{count(totals.visitors)}</span>
-            <span className="type-body-sm text-text-2 data">
-              visitors, {count(totals.pageviews)} pageviews, {count(totals.sessions)} visits.{" "}
-              {count(totals.returning)} came back for another visit ({percent(totals.returning, totals.visitors)}).
-            </span>
-          </p>
-        ) : (
-          <p className="type-body-sm text-text-2">No visitors in this range.</p>
-        ))}
-      </SkeletonSwap>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SkeletonSwap
+          className="min-w-0 flex-1 basis-sm"
+          loading={!totals}
+          label="Loading totals"
+          fallback={<SkeletonText type="heading" className="max-w-md" />}
+        >
+          {totals && (totals.visitors ? (
+            <p className="flex flex-wrap items-baseline gap-x-2">
+              <span className="type-heading data">{count(totals.visitors)}</span>
+              <span className="type-body-sm text-text-2 data">
+                visitors, {count(totals.pageviews)} pageviews, {count(totals.sessions)} visits.{" "}
+                {count(totals.returning)} came back for another visit ({percent(totals.returning, totals.visitors)}).
+              </span>
+            </p>
+          ) : (
+            <p className="type-body-sm text-text-2">No visitors in this range.</p>
+          ))}
+        </SkeletonSwap>
+        <SegmentedControl size="sm" aria-label="Date range" value={String(days)} onValueChange={(v) => setDays(Number(v))}>
+          {RANGES.map((r) => <SegmentedControlItem key={r} value={String(r)}>{r} days</SegmentedControlItem>)}
+        </SegmentedControl>
+      </div>
 
       <Chart
         type="line"

@@ -4,7 +4,7 @@ import {
   ArrowSquareOutIcon, ArrowUDownLeftIcon, ArrowUUpLeftIcon, ArrowUpIcon, ArrowUpRightIcon, ArrowsInLineVerticalIcon,
   ArrowsOutLineVerticalIcon, BrainIcon, CalendarBlankIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon,
   CaretUpDownIcon, ChartLineIcon, CheckIcon, CheckCircleIcon, CircleNotchIcon, ClockIcon, CodeIcon, ColumnsIcon,
-  CopyIcon, DotsThreeIcon, DownloadSimpleIcon, EyeIcon, EyeSlashIcon, FileIcon, FileArchiveIcon, FileAudioIcon,
+  CopyIcon, DesktopIcon, DotsThreeIcon, DownloadSimpleIcon, EyeIcon, EyeSlashIcon, FileIcon, FileArchiveIcon, FileAudioIcon,
   FileCodeIcon, FileCsvIcon, FileImageIcon, FileTextIcon, FileVideoIcon, FunnelIcon, GearSixIcon, GlobeIcon, InfoIcon,
   KeyIcon, LinkSimpleIcon, LockIcon, MagnifyingGlassIcon, MicrophoneIcon, MicrophoneSlashIcon, MinusIcon, MoonIcon,
   PaperPlaneRightIcon, PaperclipIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon, RobotIcon, ShieldSlashIcon,
@@ -44,6 +44,7 @@ export const Code = CodeIcon;
 export const Columns = ColumnsIcon;
 export const Copy = CopyIcon;
 export const Dark = MoonIcon;
+export const System = DesktopIcon;
 export const Document = FileTextIcon;
 export const DocumentBlank = FileIcon;
 export const Download = DownloadSimpleIcon;

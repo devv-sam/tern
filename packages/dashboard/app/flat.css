@@ -1,0 +1,26 @@
+/* Flat Glaze: a deliberate departure from Glaze's glass signature. Glass and small-glaze draw as one solid fill,
+   without the sheen, gloss, rim or inset highlights; hover and press keep feedback through the recipe's tint layer.
+   Disabled and forced-colors rules in styles.css are more specific and still win. */
+.glaze .glass {
+  --gl-sheen: 0;
+  --gl-sheen-hover: 0;
+  --gl-core: 0;
+  --gl-core-held: 0;
+  --gl-glaze-hi: 0;
+  --gl-tint-hover: 0.08;
+  --gl-tint-held: 0.16;
+  box-shadow: 0 0 0 var(--gl-ring-w) var(--gl-ring);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.glaze .glass::before,
+.glaze .glass::after {
+  display: none;
+}
+
+.glaze .glaze-sm {
+  background-image: none;
+  background-color: var(--glaze-sm-bottom);
+  box-shadow: 0 0 0 0.5px var(--glaze-sm-rim);
+}

@@ -47,6 +47,13 @@ async function collect(request: Request, env: Env): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
+function siteLabel(key: string, origins: string[]) {
+  const host = origins
+    .map((o) => URL.parse(o)?.hostname)
+    .find((h) => h && h !== "localhost" && h !== "127.0.0.1");
+  return host?.replace(/^www\./, "") ?? key;
+}
+
 async function api(request: Request, env: Env, url: URL): Promise<Response> {
   const password = env.DASHBOARD_PASSWORD;
   if (!password) return new Response("DASHBOARD_PASSWORD is not set", { status: 500 });
@@ -66,8 +73,10 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
   if (!(await isAuthed(request, password))) return new Response("unauthorized", { status: 401 });
 
   if (route === "GET /api/stats") {
-    const sites = Object.keys(JSON.parse(env.SITES) as Record<string, string[]>);
-    const site = sites.includes(url.searchParams.get("site") ?? "") ? url.searchParams.get("site")! : sites[0];
+    const config = JSON.parse(env.SITES) as Record<string, string[]>;
+    const sites = Object.entries(config).map(([key, origins]) => ({ key, label: siteLabel(key, origins) }));
+    const requested = url.searchParams.get("site");
+    const site = sites.some((s) => s.key === requested) ? requested! : sites[0]?.key;
     const days = Number(url.searchParams.get("days"));
     const tz = Number(url.searchParams.get("tz"));
     if (!site) return new Response("no sites configured", { status: 404 });

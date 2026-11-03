@@ -21,10 +21,15 @@ export type EventPayload = {
   props?: Record<string, unknown>;
 };
 
+export const THEME_KEY = `${APP_NAME}_theme`;
+
 export const RANGES = [7, 30, 90] as const;
 
+// label is the site's public hostname without www, or its key when it only has local origins.
+export type Site = { key: string; label: string };
+
 export type Stats = {
-  sites: string[];
+  sites: Site[];
   site: string;
   days: number;
   totals: { pageviews: number; visitors: number; sessions: number; returning: number };

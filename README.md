@@ -34,7 +34,9 @@ pnpm --filter worker test
 
 Open the Worker's root URL (http://localhost:8787 locally) and sign in with `DASHBOARD_PASSWORD`. It shows visitors, pageviews, visits and returning visitors, a daily chart, pages with average visible time and read rate (share of visits that scrolled 75%), and referrers. Days split at the viewer's local midnight.
 
-The UI is built with the [Glaze](https://design.how/systems/glaze) design system. Its rules live in `packages/dashboard/.claude/skills/glaze/SKILL.md`; check changes with:
+With more than one site in `SITES`, a switcher in the header moves between them; each site is listed by its first public origin's hostname (devvsam.com) and titled without the domain suffix (devvsam), and the choice is kept in the URL (`?site=`). The theme menu picks light, dark or match system, remembered per browser.
+
+The UI is built with the [Glaze](https://design.how/systems/glaze) design system, with one deliberate change: `app/flat.css` draws Glaze's glass buttons and controls as flat fills. Its rules live in `packages/dashboard/.claude/skills/glaze/SKILL.md`; check changes with:
 
 ```bash
 cd packages/dashboard && npx eslint -c glaze.eslint.config.mjs .
