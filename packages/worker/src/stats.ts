@@ -1,4 +1,4 @@
-import type { Filters, Stats, Totals } from "common";
+import { BOUNCE_MS, type Filters, type Stats, type Totals } from "common";
 
 const DAY_MS = 86_400_000;
 
@@ -27,8 +27,14 @@ const SCOPE = `WITH
       AND (?4 IS NULL OR session_id IN (SELECT session_id FROM kept)))
 `;
 
+// Bounces look at the whole visit, not just the filtered page: one pageview and little visible time.
 const TOTALS = `${SCOPE}
-  SELECT count(*) pageviews, count(DISTINCT visitor_id) visitors, count(DISTINCT session_id) sessions
+  SELECT count(*) pageviews, count(DISTINCT visitor_id) visitors, count(DISTINCT session_id) sessions,
+    (SELECT coalesce(sum(views = 1 AND visible < ${BOUNCE_MS}), 0) FROM (
+      SELECT sum(type = 'pageview') views, coalesce(sum(CASE WHEN type = 'engagement' THEN duration_ms END), 0) visible
+      FROM events
+      WHERE site = ?1 AND ts >= ?2 AND ts < ?3 AND session_id IN (SELECT session_id FROM kept)
+      GROUP BY session_id)) bounces
   FROM ev WHERE type = 'pageview'`;
 
 // Returning: a visitor in the window who has had more than one visit by the window's end.

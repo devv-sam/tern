@@ -28,7 +28,10 @@ export const RANGES = [7, 30, 90] as const;
 // label is the site's public hostname without www, or its key when it only has local origins.
 export type Site = { key: string; label: string };
 
-export type Totals = { pageviews: number; visitors: number; sessions: number; returning: number };
+// bounces: visits with one pageview and under BOUNCE_MS of visible time.
+export type Totals = { pageviews: number; visitors: number; sessions: number; returning: number; bounces: number };
+
+export const BOUNCE_MS = 10_000;
 
 // source is a referrer host, "" for direct or unknown; null means no filter.
 export type Filters = { source: string | null; path: string | null };

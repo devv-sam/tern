@@ -11,12 +11,12 @@ import { Field, FieldError, FieldLabel, Form, FormActions } from "@/components/g
 import { Input } from "@/components/glaze/ui/input";
 import { SegmentedControl, SegmentedControlItem } from "@/components/glaze/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/glaze/ui/select";
-import { SkeletonSwap, SkeletonText } from "@/components/glaze/ui/skeleton";
 import {
   Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableLoading, TableRow,
 } from "@/components/glaze/ui/table";
 import { EMPTY_VALUE } from "@/lib/glaze/data";
 import { cn } from "@/lib/glaze/utils";
+import { Morph } from "./morph";
 import { ThemeMenu } from "./theme-menu";
 
 const count = (n: number) => n.toLocaleString();
@@ -25,27 +25,35 @@ const seconds = (ms: number) => `${Math.round(ms / 1000).toLocaleString()}s`;
 // Lets a long path wrap after "/" or "-" on phones instead of pushing the number columns off screen.
 const breakable = (path: string) =>
   path.split(/(?<=[/-])/).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]));
+type Delta = { text: string; tone: string; spoken?: string };
+const NO_CHANGE: Delta = { text: "–", spoken: "no change", tone: "text-text-2" };
+
 // Change against the previous period, green when it went the good way; "new" when there was nothing to compare with.
-function change(now: number, before: number, lowerIsBetter = false) {
-  if (!before) return { text: now ? "new" : "no change", tone: "text-text-2" };
+function change(now: number, before: number, lowerIsBetter = false): Delta {
+  if (!before) return now ? { text: "new", tone: "text-text-2" } : NO_CHANGE;
   const pct = Math.round(((now - before) / before) * 100);
-  if (!pct) return { text: "no change", tone: "text-text-2" };
+  if (!pct) return NO_CHANGE;
   const better = lowerIsBetter ? pct < 0 : pct > 0;
   return { text: `${pct > 0 ? "+" : ""}${pct}%`, tone: better ? "text-ok-text" : "text-fail-text" };
 }
 
-function Metric({ value, label, delta, days }: {
-  value: string; label: string; delta?: ReturnType<typeof change>; days: number;
-}) {
+// A rate's change in percentage points, since "+25%" on a 40% rate is easy to misread.
+function pointsChange(now: number, before: number | null): Delta {
+  if (before === null) return { text: "new", tone: "text-text-2" };
+  const pts = Math.round((now - before) * 100);
+  if (!pts) return NO_CHANGE;
+  return { text: `${pts > 0 ? "+" : ""}${pts} pts`, tone: pts < 0 ? "text-ok-text" : "text-fail-text" };
+}
+
+// Stacked on phones so three fit side by side; min-h-lh holds each line's height while a value is still empty.
+function Metric({ value, label, delta, days }: { value: string; label: string; delta?: Delta; days: number }) {
   return (
-    <p className="flex items-baseline gap-2">
-      <span className="type-heading data">{value}</span>
+    <p className="flex min-w-0 flex-col sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-2">
+      <Morph className="min-h-lh type-heading data">{value}</Morph>
       <span className="type-body-sm text-text-2">{label}</span>
-      {delta && (
-        <span className={cn("type-label data", delta.tone)}>
-          {delta.text}<span className="sr-only"> vs the previous {days} days</span>
-        </span>
-      )}
+      <span className={cn("min-h-lh type-label data", delta?.tone)}>
+        {delta && <Morph spoken={`${delta.spoken ?? delta.text} vs the previous ${days} days`}>{delta.text}</Morph>}
+      </span>
     </p>
   );
 }
@@ -172,7 +180,9 @@ export function Dashboard() {
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-3 py-6 sm:px-4">
       <header className="flex flex-wrap items-center gap-3">
         {/* Full width on phones, so the controls get their own row under the title. */}
-        <h1 ref={heading} tabIndex={-1} className="w-full type-title sm:me-auto sm:w-auto">{name ?? APP_NAME}</h1>
+        <h1 ref={heading} tabIndex={-1} className="min-h-lh w-full type-title sm:me-auto sm:w-auto">
+          <Morph>{name ?? ""}</Morph>
+        </h1>
         {stats && stats.sites.length > 1 && (
           <Select
             items={stats.sites.map((s) => ({ value: s.key, label: s.label }))}
@@ -198,26 +208,34 @@ export function Dashboard() {
         </Alert>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SkeletonSwap
-          className="min-w-0 flex-1 basis-sm"
-          loading={!totals}
-          label="Loading totals"
-          fallback={<SkeletonText type="heading" className="max-w-md" />}
-        >
-          {totals && previous && (totals.visitors ? (
-            <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-              <Metric value={count(totals.visitors)} label="visitors" delta={change(totals.visitors, previous.visitors)} days={stats!.days} />
-              <Metric value={count(totals.pageviews)} label="pageviews" delta={change(totals.pageviews, previous.pageviews)} days={stats!.days} />
-              {/* Placeholder until bounce rate is computed; its change will pass lowerIsBetter. */}
-              <Metric value={EMPTY_VALUE} label="bounce rate" days={stats!.days} />
-            </div>
-          ) : (
-            <p className="type-body-sm text-text-2">No visitors in this range.</p>
-          ))}
-        </SkeletonSwap>
+      {/* Fixed equal columns, so one value changing width never moves the others. Values morph in from empty. */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="grid w-full grid-cols-3 gap-x-4 sm:w-auto sm:min-w-0 sm:flex-1">
+          <Metric
+            value={totals ? count(totals.visitors) : ""}
+            label="visitors"
+            delta={totals && previous ? change(totals.visitors, previous.visitors) : undefined}
+            days={days}
+          />
+          <Metric
+            value={totals ? count(totals.pageviews) : ""}
+            label="pageviews"
+            delta={totals && previous ? change(totals.pageviews, previous.pageviews) : undefined}
+            days={days}
+          />
+          <Metric
+            value={totals ? percent(totals.bounces, totals.sessions) : ""}
+            label="bounce rate"
+            delta={totals && previous && totals.sessions
+              ? pointsChange(totals.bounces / totals.sessions, previous.sessions ? previous.bounces / previous.sessions : null)
+              : undefined}
+            days={days}
+          />
+        </div>
         <SegmentedControl size="sm" aria-label="Date range" value={String(days)} onValueChange={(v) => setDays(Number(v))}>
-          {RANGES.map((r) => <SegmentedControlItem key={r} value={String(r)}>{r} days</SegmentedControlItem>)}
+          {RANGES.map((r) => (
+            <SegmentedControlItem key={r} value={String(r)} aria-label={`${r} days`}>{r}d</SegmentedControlItem>
+          ))}
         </SegmentedControl>
       </div>
 
