@@ -32,7 +32,7 @@ pnpm --filter worker test
 
 ## Dashboard
 
-Open the Worker's root URL (http://localhost:8787 locally) and sign in with `DASHBOARD_PASSWORD`. It shows visitors and pageviews with their change against the previous period of the same length (green when better, red when worse), bounce rate (visits with one pageview and under 10 seconds of visible time; its change is in percentage points; a dash means no change). Numbers and the project name morph between values with [torph](https://torph.lochie.me), a daily chart, pages with average visible time and read rate (share of visits that scrolled 75%), and referrers. Days split at the viewer's local midnight.
+Open the Worker's root URL (http://localhost:8787 locally) and sign in with `DASHBOARD_PASSWORD`. It shows visitors and pageviews with their change against the previous period of the same length (green when better, red when worse), bounce rate (visits with one pageview and under 10 seconds of visible time; its change is in percentage points; a dash means no change). Numbers and the project name morph between values with [torph](https://torph.lochie.me), a daily chart that switches between traffic and bounce rate (a visit counts on the day it started), pages with average visible time and read rate (share of visits that scrolled 75%), and referrers. Days split at the viewer's local midnight.
 
 Select a page or a referrer to filter the whole dashboard to it; filters combine, show as removable chips, and live in the URL (`?page=`, `?ref=`), so a filtered view can be bookmarked. A referrer filter keeps visits that came from that source; a page filter keeps visits that saw the page and counts only that page's views.
 

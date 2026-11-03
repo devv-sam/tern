@@ -32,5 +32,6 @@
 
 .glaze [data-slot="chart-frame-actions"] {
   flex-shrink: 1;
+  flex-wrap: wrap;
   min-width: 0;
 }

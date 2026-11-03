@@ -44,7 +44,8 @@ export type Stats = {
   totals: Totals;
   // The same filters over the window of the same length just before.
   previous: Totals;
-  daily: { day: string; pageviews: number; visitors: number }[];
+  // bounce_rate is a percentage of the visits that started that day, null when none did.
+  daily: { day: string; pageviews: number; visitors: number; bounce_rate: number | null }[];
   pages: {
     path: string;
     pageviews: number;

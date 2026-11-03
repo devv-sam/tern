@@ -74,6 +74,7 @@ export function Dashboard() {
     setUrlRead(true);
   }, []);
   const [days, setDays] = useState<number>(30);
+  const [chartMetric, setChartMetric] = useState<"traffic" | "bounce">("traffic");
   const heading = useRef<HTMLHeadingElement>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -239,11 +240,21 @@ export function Dashboard() {
         </SegmentedControl>
       </div>
 
+      {/* Bounce rate is a percentage, so it gets its own view rather than a second y-axis. */}
       <Chart
         type="line"
-        title="Visitors and pageviews"
-        actions={(filters.source !== null || filters.path !== null) && (
-          <ChipGroup aria-label="Filters">
+        title={chartMetric === "traffic" ? "Visitors and pageviews" : "Bounce rate"}
+        actions={<>
+          <SegmentedControl
+            size="sm"
+            aria-label="Chart metric"
+            value={chartMetric}
+            onValueChange={(v) => setChartMetric(v as "traffic" | "bounce")}
+          >
+            <SegmentedControlItem value="traffic">Traffic</SegmentedControlItem>
+            <SegmentedControlItem value="bounce">Bounce</SegmentedControlItem>
+          </SegmentedControl>
+          {(filters.source !== null || filters.path !== null) && <ChipGroup aria-label="Filters">
             {filters.path !== null && (
               <Chip
                 onRemove={() => filter({ ...filters, path: null })}
@@ -262,18 +273,28 @@ export function Dashboard() {
                 Ref: {filters.source || "direct"}
               </Chip>
             )}
-          </ChipGroup>
-        )}
-        label={`Visitors and pageviews, last ${stats?.days ?? days} days`}
+          </ChipGroup>}
+        </>}
         data={totals?.pageviews ? stats!.daily : []}
         xKey="day"
         xFormat={dayLabel}
-        unit="count"
-        legend
         height={220}
+        // Kept in both views, even for bounce's one series, so switching never changes the chart's height.
+        legend
         loading={!stats}
         empty="No pageviews in this range"
-        config={{ day: { label: "Day" }, visitors: { label: "Visitors" }, pageviews: { label: "Pageviews" } }}
+        {...(chartMetric === "traffic"
+          ? {
+            label: `Visitors and pageviews, last ${stats?.days ?? days} days`,
+            unit: "count" as const,
+            config: { day: { label: "Day" }, visitors: { label: "Visitors" }, pageviews: { label: "Pageviews" } },
+          }
+          : {
+            label: `Bounce rate, last ${stats?.days ?? days} days`,
+            // Glaze's units are counts and durations only, so a percentage formats itself.
+            valueFormat: (v: number) => `${v}%`,
+            config: { day: { label: "Day" }, bounce_rate: { label: "Bounce rate" } },
+          })}
       />
 
       <Table

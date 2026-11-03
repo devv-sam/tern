@@ -57,7 +57,7 @@ export async function getStats(
 
   const q = (sql: string, from: number, to: number, ...extra: unknown[]) =>
     db.prepare(sql).bind(site, from, to, filters.source, filters.path, ...extra);
-  const [totals, returning, prevTotals, prevReturning, daily, pages, referrers] = await db.batch([
+  const [totals, returning, prevTotals, prevReturning, daily, dailyBounce, pages, referrers] = await db.batch([
     q(TOTALS, since, until),
     q(RETURNING, since, until),
     q(TOTALS, before, since),
@@ -65,6 +65,17 @@ export async function getStats(
     q(`${SCOPE}
       SELECT date((ts - ?6) / 1000, 'unixepoch') day, count(*) pageviews, count(DISTINCT visitor_id) visitors
       FROM ev WHERE type = 'pageview' GROUP BY day`, since, until, offsetMs),
+    // A visit counts on the day of its first pageview.
+    q(`${SCOPE}
+      SELECT date((start - ?6) / 1000, 'unixepoch') day, count(*) visits,
+        coalesce(sum(views = 1 AND visible < ${BOUNCE_MS}), 0) bounces
+      FROM (
+        SELECT min(CASE WHEN type = 'pageview' THEN ts END) start, sum(type = 'pageview') views,
+          coalesce(sum(CASE WHEN type = 'engagement' THEN duration_ms END), 0) visible
+        FROM events
+        WHERE site = ?1 AND ts >= ?2 AND ts < ?3 AND session_id IN (SELECT session_id FROM kept)
+        GROUP BY session_id)
+      GROUP BY day`, since, until, offsetMs),
     q(`${SCOPE},
       views AS (
         SELECT path, count(*) pageviews, count(DISTINCT visitor_id) visitors
@@ -81,10 +92,17 @@ export async function getStats(
       SELECT source, count(*) visits FROM kept GROUP BY source ORDER BY visits DESC LIMIT 20`, since, until),
   ]);
 
-  const byDay = new Map((daily.results as Stats["daily"]).map((d) => [d.day, d]));
+  type Day = { day: string; pageviews: number; visitors: number };
+  type DayBounce = { day: string; visits: number; bounces: number };
+  const byDay = new Map((daily.results as Day[]).map((d) => [d.day, d]));
+  const bounceByDay = new Map((dailyBounce.results as DayBounce[]).map((d) => [d.day, d]));
   const filled = Array.from({ length: days }, (_, i) => {
     const day = new Date(sinceLocal + i * DAY_MS).toISOString().slice(0, 10);
-    return byDay.get(day) ?? { day, pageviews: 0, visitors: 0 };
+    const b = bounceByDay.get(day);
+    return {
+      ...(byDay.get(day) ?? { day, pageviews: 0, visitors: 0 }),
+      bounce_rate: b?.visits ? Math.round((b.bounces / b.visits) * 1000) / 10 : null,
+    };
   });
   const merge = (t: D1Result, r: D1Result) =>
     ({ ...(t.results[0] as Omit<Totals, "returning">), ...(r.results[0] as Pick<Totals, "returning">) });
