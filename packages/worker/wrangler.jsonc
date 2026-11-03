@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Codename appears here (worker + database name). See README "Renaming".
+  "name": "tern",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-03",
+  "observability": { "enabled": true },
+  // Static dashboard export (and tracker script s.js) built by `pnpm build` at the repo root.
+  "assets": { "directory": "../dashboard/out" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tern",
+      // Placeholder: local dev ignores it. Replaced by the real id from `wrangler d1 create`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // Comma-separated origins allowed to POST /collect.
+    "ALLOWED_ORIGINS": ""
+  }
+}

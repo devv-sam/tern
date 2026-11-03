@@ -1,0 +1,9 @@
+node_modules/
+dist/
+out/
+.next/
+.wrangler/
+.dev.vars
+*.tsbuildinfo
+.DS_Store
+packages/dashboard/public/s.js

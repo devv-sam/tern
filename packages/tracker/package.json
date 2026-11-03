@@ -1,0 +1,12 @@
+{
+  "name": "tracker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --minify --format=iife --target=es2017 --outfile=../dashboard/public/s.js"
+  },
+  "devDependencies": {
+    "common": "workspace:*",
+    "esbuild": "^0.28.2"
+  }
+}

@@ -1,0 +1,2 @@
+# Copy to .dev.vars for local dev. In production set with: wrangler secret put DASHBOARD_PASSWORD
+DASHBOARD_PASSWORD=change-me
