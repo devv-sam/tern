@@ -14,9 +14,6 @@
       // No database_id: the first `wrangler deploy` creates the database and binds it by name.
       "migrations_dir": "migrations"
     }
-  ],
-  "vars": {
-    // JSON string: site key -> origins allowed to send events for it.
-    "SITES": "{}"
-  }
+  ]
+  // Per-install config lives in secrets, not here: DASHBOARD_PASSWORD and SITES (see README "Config").
 }

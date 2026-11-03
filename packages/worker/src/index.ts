@@ -24,7 +24,7 @@ async function collect(request: Request, env: Env): Promise<Response> {
   } catch {}
   if (!row) return new Response("bad payload", { status: 400 });
 
-  const sites: Record<string, string[]> = JSON.parse(env.SITES);
+  const sites = siteConfig(env);
   const origin = request.headers.get("Origin");
   if (!origin || !Object.hasOwn(sites, row.site) || !sites[row.site].includes(origin)) {
     return new Response("forbidden", { status: 403 });
@@ -46,6 +46,9 @@ async function collect(request: Request, env: Env): Promise<Response> {
     .run();
   return new Response(null, { status: 204 });
 }
+
+// SITES is a secret set per install; unset means no sites yet, while malformed JSON still throws so it gets noticed.
+const siteConfig = (env: Env): Record<string, string[]> => JSON.parse(env.SITES ?? "{}");
 
 function siteLabel(key: string, origins: string[]) {
   const host = origins
@@ -73,7 +76,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
   if (!(await isAuthed(request, password))) return new Response("unauthorized", { status: 401 });
 
   if (route === "GET /api/stats") {
-    const config = JSON.parse(env.SITES) as Record<string, string[]>;
+    const config = siteConfig(env);
     const sites = Object.entries(config).map(([key, origins]) => ({ key, label: siteLabel(key, origins) }));
     const requested = url.searchParams.get("site");
     const site = sites.some((s) => s.key === requested) ? requested! : sites[0]?.key;

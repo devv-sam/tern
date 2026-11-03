@@ -12,6 +12,25 @@ Minimal, self-hostable web analytics on Cloudflare: one Worker plus one D1 datab
 | `packages/worker` | Cloudflare Worker: `POST /collect` plus serving the dashboard and `s.js` |
 | `packages/common` | Shared TypeScript types and constants |
 
+## Deploy your own
+
+You need a free Cloudflare account, Node 20+ and pnpm.
+
+```bash
+npx wrangler login
+pnpm run setup
+```
+
+`setup` builds everything, deploys the Worker (the first deploy creates the D1 database), applies the migrations, then asks for two secrets: the dashboard password and `SITES` (see [Config](#config)). It prints the Worker's URL, such as `https://tern.<your-subdomain>.workers.dev`; the dashboard is at its root.
+
+To ship later changes, which applies any new migrations first:
+
+```bash
+pnpm run deploy
+```
+
+Use `pnpm run …` for both: `pnpm setup` and `pnpm deploy` are pnpm's own commands.
+
 ## Local dev
 
 Requires Node 20+ and pnpm. No Cloudflare account is needed for local dev.
@@ -66,13 +85,24 @@ python3 -m http.server 3000 -d packages/tracker/test
 
 ## Config
 
-`SITES` (in `wrangler.jsonc`, overridden locally by `.dev.vars`) is a JSON string mapping each public site key to the origins allowed to send events for it:
+Each install keeps its settings in Worker secrets, so nothing install-specific lives in the repo. Locally both come from `packages/worker/.dev.vars`.
 
-```
-SITES={"portfolio":["https://example.com"],"demo":["http://localhost:8787"]}
+- `DASHBOARD_PASSWORD`: the dashboard sign-in. Changing it signs everyone out.
+- `SITES`: a JSON string mapping each public site key to the exact origins allowed to send events for it (scheme and host, no trailing slash).
+
+```bash
+cd packages/worker
+npx wrangler secret put DASHBOARD_PASSWORD
+echo '{"portfolio":["https://example.com"]}' | npx wrangler secret put SITES
 ```
 
 Requests from an unlisted origin get a 403. Known bots get a 204 and are not stored. IPs are never stored.
+
+## Privacy notice
+
+Tern stores a random visitor ID in `localStorage` and sends events only to your own Worker. A notice you can adapt for each site:
+
+> This site counts visits with a small first-party script. It keeps a random ID in your browser's local storage so repeat visits can be recognized, and records the pages you view, how long they stay visible and how far you scroll, the site that sent you, and your rough location, browser and device type. It does not store your IP address, does not fingerprint your device, and shares nothing with third parties. Clearing your site data removes the ID.
 
 ## Renaming
 
