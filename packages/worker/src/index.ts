@@ -78,12 +78,18 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     const requested = url.searchParams.get("site");
     const site = sites.some((s) => s.key === requested) ? requested! : sites[0]?.key;
     const days = Number(url.searchParams.get("days"));
+    // ref present but empty filters to direct visits.
+    const source = url.searchParams.get("ref");
+    const path = url.searchParams.get("page");
     const tz = Number(url.searchParams.get("tz"));
     if (!site) return new Response("no sites configured", { status: 404 });
-    if (!(RANGES as readonly number[]).includes(days) || !Number.isInteger(tz) || Math.abs(tz) > 840) {
+    if (
+      !(RANGES as readonly number[]).includes(days) || !Number.isInteger(tz) || Math.abs(tz) > 840 ||
+      (source?.length ?? 0) > 256 || (path?.length ?? 0) > 2048
+    ) {
       return new Response("bad query", { status: 400 });
     }
-    const stats: Stats = { sites, site, days, ...(await getStats(env.DB, site, days, tz)) };
+    const stats: Stats = { sites, site, days, ...(await getStats(env.DB, site, days, tz, { source, path })) };
     return Response.json(stats, { headers: { "Cache-Control": "no-store" } });
   }
   return new Response("not found", { status: 404 });

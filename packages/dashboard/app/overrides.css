@@ -24,3 +24,13 @@
   background-color: var(--glaze-sm-bottom);
   box-shadow: 0 0 0 0.5px var(--glaze-sm-rim);
 }
+
+/* Chart headers wrap, so filter chips in the actions slot drop under the title on phones instead of hiding it. */
+.glaze [data-slot="chart-frame-header"] {
+  flex-wrap: wrap;
+}
+
+.glaze [data-slot="chart-frame-actions"] {
+  flex-shrink: 1;
+  min-width: 0;
+}

@@ -6,7 +6,7 @@ import "@fontsource/geist/600.css";
 import "@fontsource/geist-mono/400.css";
 import "@fontsource/geist-mono/500.css";
 import "@/components/glaze/styles.css";
-import "./flat.css";
+import "./overrides.css";
 import { GlazePortalProvider } from "@/lib/glaze/portal";
 
 export const metadata: Metadata = {

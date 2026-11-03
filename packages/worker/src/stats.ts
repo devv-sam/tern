@@ -1,57 +1,92 @@
-import type { Stats } from "common";
+import type { Filters, Stats, Totals } from "common";
 
 const DAY_MS = 86_400_000;
 
+// Every query starts from this scope. ?1 site, ?2 window start, ?3 window end, ?4 referrer source ("" for direct),
+// ?5 path. Filters work on visits: a source keeps visits that came from it, a path keeps visits that saw it and
+// only that page's events. With no filter set, the ORs short-circuit before SQLite builds the visit lists.
+// A visit's source is its first pageview's referrer host; SQLite takes the bare column from the min(ts) row.
+const SCOPE = `WITH
+  sess AS (
+    SELECT session_id, CASE WHEN host LIKE 'www.%' THEN substr(host, 5) ELSE host END source
+    FROM (
+      SELECT session_id, CASE WHEN instr(r, '/') > 0 THEN substr(r, 1, instr(r, '/') - 1) ELSE r END host
+      FROM (
+        SELECT session_id, substr(referrer, instr(referrer, '://') + 3) r, min(ts)
+        FROM events WHERE site = ?1 AND ts >= ?2 AND ts < ?3 AND type = 'pageview' GROUP BY session_id))),
+  kept AS (
+    SELECT session_id, source FROM sess
+    WHERE (?4 IS NULL OR coalesce(source, '') = ?4)
+      AND (?5 IS NULL OR session_id IN (
+        SELECT session_id FROM events
+        WHERE site = ?1 AND ts >= ?2 AND ts < ?3 AND type = 'pageview' AND path = ?5))),
+  ev AS (
+    SELECT * FROM events
+    WHERE site = ?1 AND ts >= ?2 AND ts < ?3
+      AND (?5 IS NULL OR path = ?5)
+      AND (?4 IS NULL OR session_id IN (SELECT session_id FROM kept)))
+`;
+
+const TOTALS = `${SCOPE}
+  SELECT count(*) pageviews, count(DISTINCT visitor_id) visitors, count(DISTINCT session_id) sessions
+  FROM ev WHERE type = 'pageview'`;
+
+// Returning: a visitor in the window who has had more than one visit by the window's end.
+const RETURNING = `${SCOPE}
+  SELECT count(*) AS "returning" FROM (
+    SELECT visitor_id FROM events
+    WHERE site = ?1 AND ts < ?3 AND visitor_id IN (SELECT visitor_id FROM ev WHERE type = 'pageview')
+    GROUP BY visitor_id HAVING count(DISTINCT session_id) > 1)`;
+
 // tzOffsetMin is Date#getTimezoneOffset() from the browser, so days split at the viewer's midnight.
-export async function getStats(db: D1Database, site: string, days: number, tzOffsetMin: number) {
+export async function getStats(
+  db: D1Database, site: string, days: number, tzOffsetMin: number, filters: Filters,
+) {
   const offsetMs = tzOffsetMin * 60_000;
   const startOfToday = Math.floor((Date.now() - offsetMs) / DAY_MS) * DAY_MS;
   const sinceLocal = startOfToday - (days - 1) * DAY_MS;
   const since = sinceLocal + offsetMs;
-  const pv = "site = ?1 AND ts >= ?2 AND type = 'pageview'";
+  const until = since + days * DAY_MS;
+  const before = since - days * DAY_MS;
 
-  const q = (sql: string, ...extra: unknown[]) => db.prepare(sql).bind(site, since, ...extra);
-  const [totals, returning, daily, pages, referrers] = await db.batch([
-    q(`SELECT count(*) pageviews, count(DISTINCT visitor_id) visitors, count(DISTINCT session_id) sessions
-     FROM events WHERE ${pv}`),
-    // Returning: a visitor in range who has more than one session, counting sessions before the range too.
-    q(`SELECT count(*) AS "returning" FROM (
-       SELECT visitor_id FROM events
-       WHERE site = ?1 AND visitor_id IN (SELECT visitor_id FROM events WHERE ${pv})
-       GROUP BY visitor_id HAVING count(DISTINCT session_id) > 1)`),
-    q(`SELECT date((ts - ?3) / 1000, 'unixepoch') day, count(*) pageviews, count(DISTINCT visitor_id) visitors
-     FROM events WHERE ${pv} GROUP BY day`, offsetMs),
-    q(`WITH views AS (
-       SELECT path, count(*) pageviews, count(DISTINCT visitor_id) visitors
-       FROM events WHERE ${pv} GROUP BY path ORDER BY pageviews DESC LIMIT 20),
-     eng AS (
-       SELECT path, session_id, sum(duration_ms) dur, max(scroll_pct) scroll
-       FROM events WHERE site = ?1 AND ts >= ?2 AND type = 'engagement' GROUP BY path, session_id)
-     SELECT views.path, views.pageviews, views.visitors,
-       coalesce(sum(eng.dur), 0) / views.pageviews avg_ms,
-       count(eng.session_id) engaged, coalesce(sum(eng.scroll >= 75), 0) read75
-     FROM views LEFT JOIN eng ON eng.path = views.path
-     GROUP BY views.path ORDER BY views.pageviews DESC`),
-    // A visit's source is its first pageview's referrer; SQLite takes the bare column from the min(ts) row.
-    q(`SELECT CASE WHEN host LIKE 'www.%' THEN substr(host, 5) ELSE host END source, count(*) visits
-     FROM (
-       SELECT CASE WHEN instr(r, '/') > 0 THEN substr(r, 1, instr(r, '/') - 1) ELSE r END host
-       FROM (
-         SELECT substr(referrer, instr(referrer, '://') + 3) r, min(ts)
-         FROM events WHERE ${pv} GROUP BY session_id))
-     GROUP BY source ORDER BY visits DESC LIMIT 20`),
+  const q = (sql: string, from: number, to: number, ...extra: unknown[]) =>
+    db.prepare(sql).bind(site, from, to, filters.source, filters.path, ...extra);
+  const [totals, returning, prevTotals, prevReturning, daily, pages, referrers] = await db.batch([
+    q(TOTALS, since, until),
+    q(RETURNING, since, until),
+    q(TOTALS, before, since),
+    q(RETURNING, before, since),
+    q(`${SCOPE}
+      SELECT date((ts - ?6) / 1000, 'unixepoch') day, count(*) pageviews, count(DISTINCT visitor_id) visitors
+      FROM ev WHERE type = 'pageview' GROUP BY day`, since, until, offsetMs),
+    q(`${SCOPE},
+      views AS (
+        SELECT path, count(*) pageviews, count(DISTINCT visitor_id) visitors
+        FROM ev WHERE type = 'pageview' GROUP BY path ORDER BY pageviews DESC LIMIT 20),
+      eng AS (
+        SELECT path, session_id, sum(duration_ms) dur, max(scroll_pct) scroll
+        FROM ev WHERE type = 'engagement' GROUP BY path, session_id)
+      SELECT views.path, views.pageviews, views.visitors,
+        coalesce(sum(eng.dur), 0) / views.pageviews avg_ms,
+        count(eng.session_id) engaged, coalesce(sum(eng.scroll >= 75), 0) read75
+      FROM views LEFT JOIN eng ON eng.path = views.path
+      GROUP BY views.path ORDER BY views.pageviews DESC`, since, until),
+    q(`${SCOPE}
+      SELECT source, count(*) visits FROM kept GROUP BY source ORDER BY visits DESC LIMIT 20`, since, until),
   ]);
 
-  const byDay = new Map(
-    (daily.results as Stats["daily"]).map((d) => [d.day, d]),
-  );
+  const byDay = new Map((daily.results as Stats["daily"]).map((d) => [d.day, d]));
   const filled = Array.from({ length: days }, (_, i) => {
     const day = new Date(sinceLocal + i * DAY_MS).toISOString().slice(0, 10);
     return byDay.get(day) ?? { day, pageviews: 0, visitors: 0 };
   });
+  const merge = (t: D1Result, r: D1Result) =>
+    ({ ...(t.results[0] as Omit<Totals, "returning">), ...(r.results[0] as Pick<Totals, "returning">) });
 
   return {
-    totals: { ...(totals.results[0] as Omit<Stats["totals"], "returning">), ...(returning.results[0] as { returning: number }) },
+    filters,
+    totals: merge(totals, returning),
+    previous: merge(prevTotals, prevReturning),
     daily: filled,
     pages: pages.results as Stats["pages"],
     referrers: referrers.results as Stats["referrers"],

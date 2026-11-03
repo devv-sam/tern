@@ -32,11 +32,13 @@ pnpm --filter worker test
 
 ## Dashboard
 
-Open the Worker's root URL (http://localhost:8787 locally) and sign in with `DASHBOARD_PASSWORD`. It shows visitors, pageviews, visits and returning visitors, a daily chart, pages with average visible time and read rate (share of visits that scrolled 75%), and referrers. Days split at the viewer's local midnight.
+Open the Worker's root URL (http://localhost:8787 locally) and sign in with `DASHBOARD_PASSWORD`. It shows visitors and pageviews with their change against the previous period of the same length (green when better, red when worse), bounce rate (coming next), a daily chart, pages with average visible time and read rate (share of visits that scrolled 75%), and referrers. Days split at the viewer's local midnight.
+
+Select a page or a referrer to filter the whole dashboard to it; filters combine, show as removable chips, and live in the URL (`?page=`, `?ref=`), so a filtered view can be bookmarked. A referrer filter keeps visits that came from that source; a page filter keeps visits that saw the page and counts only that page's views.
 
 With more than one site in `SITES`, a switcher in the header moves between them; each site is listed by its first public origin's hostname (devvsam.com) and titled without the domain suffix (devvsam), and the choice is kept in the URL (`?site=`). The theme menu picks light, dark or match system, remembered per browser.
 
-The UI is built with the [Glaze](https://design.how/systems/glaze) design system, with one deliberate change: `app/flat.css` draws Glaze's glass buttons and controls as flat fills. Its rules live in `packages/dashboard/.claude/skills/glaze/SKILL.md`; check changes with:
+The UI is built with the [Glaze](https://design.how/systems/glaze) design system, with deliberate changes in `app/overrides.css`: glass buttons and controls draw as flat fills, and chart headers wrap so filter chips fit on phones. Change percentages use status colours, which Glaze reserves for status. Its rules live in `packages/dashboard/.claude/skills/glaze/SKILL.md`; check changes with:
 
 ```bash
 cd packages/dashboard && npx eslint -c glaze.eslint.config.mjs .

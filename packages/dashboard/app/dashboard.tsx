@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { APP_NAME, RANGES, type Stats } from "common";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { APP_NAME, RANGES, type Filters, type Stats } from "common";
 import { Alert, AlertAction, AlertTitle } from "@/components/glaze/ui/alert";
 import { Button } from "@/components/glaze/ui/button";
 import { Chart } from "@/components/glaze/ui/chart";
+import { Chip, ChipGroup } from "@/components/glaze/ui/chip";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyRetry, EmptyTitle } from "@/components/glaze/ui/empty-state";
 import { Field, FieldError, FieldLabel, Form, FormActions } from "@/components/glaze/ui/field";
 import { Input } from "@/components/glaze/ui/input";
@@ -15,6 +16,7 @@ import {
   Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableLoading, TableRow,
 } from "@/components/glaze/ui/table";
 import { EMPTY_VALUE } from "@/lib/glaze/data";
+import { cn } from "@/lib/glaze/utils";
 import { ThemeMenu } from "./theme-menu";
 
 const count = (n: number) => n.toLocaleString();
@@ -23,16 +25,48 @@ const seconds = (ms: number) => `${Math.round(ms / 1000).toLocaleString()}s`;
 // Lets a long path wrap after "/" or "-" on phones instead of pushing the number columns off screen.
 const breakable = (path: string) =>
   path.split(/(?<=[/-])/).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]));
+// Change against the previous period, green when it went the good way; "new" when there was nothing to compare with.
+function change(now: number, before: number, lowerIsBetter = false) {
+  if (!before) return { text: now ? "new" : "no change", tone: "text-text-2" };
+  const pct = Math.round(((now - before) / before) * 100);
+  if (!pct) return { text: "no change", tone: "text-text-2" };
+  const better = lowerIsBetter ? pct < 0 : pct > 0;
+  return { text: `${pct > 0 ? "+" : ""}${pct}%`, tone: better ? "text-ok-text" : "text-fail-text" };
+}
+
+function Metric({ value, label, delta, days }: {
+  value: string; label: string; delta?: ReturnType<typeof change>; days: number;
+}) {
+  return (
+    <p className="flex items-baseline gap-2">
+      <span className="type-heading data">{value}</span>
+      <span className="type-body-sm text-text-2">{label}</span>
+      {delta && (
+        <span className={cn("type-label data", delta.tone)}>
+          {delta.text}<span className="sr-only"> vs the previous {days} days</span>
+        </span>
+      )}
+    </p>
+  );
+}
 const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : EMPTY_VALUE);
 const dayLabel = (day: unknown) =>
   new Date(`${day}T00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 export function Dashboard() {
-  // The chosen app lives in the URL, so a reload or a bookmark keeps it.
-  const [site, setSite] = useState<string | null>(() =>
-    typeof window === "undefined" ? null : new URLSearchParams(location.search).get("site"),
-  );
+  // The app and filters live in the URL so a reload or a bookmark keeps them; ref present but empty means direct.
+  // Read after mount: reading during render would differ from the static HTML and make React rebuild the document.
+  const [site, setSite] = useState<string | null>(null);
+  const [filters, setFilters] = useState<Filters>({ source: null, path: null });
+  const [urlRead, setUrlRead] = useState(false);
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    setSite(q.get("site"));
+    setFilters({ source: q.get("ref"), path: q.get("page") });
+    setUrlRead(true);
+  }, []);
   const [days, setDays] = useState<number>(30);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +78,8 @@ export function Dashboard() {
     try {
       const query = new URLSearchParams({ days: String(days), tz: String(new Date().getTimezoneOffset()) });
       if (site) query.set("site", site);
+      if (filters.source !== null) query.set("ref", filters.source);
+      if (filters.path !== null) query.set("page", filters.path);
       const res = await fetch(`/api/stats?${query}`);
       if (res.status === 401) return setSignedOut(true);
       if (!res.ok) throw new Error((await res.text()) || `HTTP ${res.status}`);
@@ -55,11 +91,11 @@ export function Dashboard() {
     } finally {
       setLoading(false);
     }
-  }, [site, days]);
+  }, [site, days, filters]);
 
   useEffect(() => {
-    load().catch(() => {});
-  }, [load]);
+    if (urlRead) load().catch(() => {});
+  }, [load, urlRead]);
 
   // Titles drop the domain suffix ("devvsam.com" reads "devvsam"); the switcher keeps the full hostname.
   const name = stats?.sites.find((s) => s.key === stats.site)?.label.replace(/\.[^.]+$/, "");
@@ -67,11 +103,41 @@ export function Dashboard() {
     document.title = name ? `${name} analytics` : APP_NAME;
   }, [name]);
 
+  function setUrl(params: Record<string, string | null>) {
+    const url = new URL(location.href);
+    for (const [k, v] of Object.entries(params)) {
+      if (v === null) url.searchParams.delete(k);
+      else url.searchParams.set(k, v);
+    }
+    history.replaceState(null, "", url);
+  }
+
+  function filter(next: Filters) {
+    setFilters(next);
+    setUrl({ ref: next.source, page: next.path });
+  }
+
+  // Filter labels are links to the filtered URL: a plain click filters in place, a modified one opens a new tab.
+  function filterLink(next: Filters) {
+    const url = new URL(location.href);
+    for (const [k, v] of [["ref", next.source], ["page", next.path]] as const) {
+      if (v === null) url.searchParams.delete(k);
+      else url.searchParams.set(k, v);
+    }
+    return {
+      href: url.search || "?",
+      onClick(e: MouseEvent) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        filter(next);
+      },
+    };
+  }
+
   function chooseSite(key: string) {
     setSite(key);
-    const url = new URL(location.href);
-    url.searchParams.set("site", key);
-    history.replaceState(null, "", url);
+    setFilters({ source: null, path: null });
+    setUrl({ site: key, ref: null, page: null });
   }
 
   async function signOut() {
@@ -99,13 +165,14 @@ export function Dashboard() {
   }
 
   const totals = stats?.totals;
+  const previous = stats?.previous;
   const pages = stats?.pages ?? [];
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-3 py-6 sm:px-4">
       <header className="flex flex-wrap items-center gap-3">
         {/* Full width on phones, so the controls get their own row under the title. */}
-        <h1 className="w-full type-title sm:me-auto sm:w-auto">{name ?? APP_NAME}</h1>
+        <h1 ref={heading} tabIndex={-1} className="w-full type-title sm:me-auto sm:w-auto">{name ?? APP_NAME}</h1>
         {stats && stats.sites.length > 1 && (
           <Select
             items={stats.sites.map((s) => ({ value: s.key, label: s.label }))}
@@ -138,14 +205,13 @@ export function Dashboard() {
           label="Loading totals"
           fallback={<SkeletonText type="heading" className="max-w-md" />}
         >
-          {totals && (totals.visitors ? (
-            <p className="flex flex-wrap items-baseline gap-x-2">
-              <span className="type-heading data">{count(totals.visitors)}</span>
-              <span className="type-body-sm text-text-2 data">
-                visitors, {count(totals.pageviews)} pageviews, {count(totals.sessions)} visits.{" "}
-                {count(totals.returning)} came back for another visit ({percent(totals.returning, totals.visitors)}).
-              </span>
-            </p>
+          {totals && previous && (totals.visitors ? (
+            <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+              <Metric value={count(totals.visitors)} label="visitors" delta={change(totals.visitors, previous.visitors)} days={stats!.days} />
+              <Metric value={count(totals.pageviews)} label="pageviews" delta={change(totals.pageviews, previous.pageviews)} days={stats!.days} />
+              {/* Placeholder until bounce rate is computed; its change will pass lowerIsBetter. */}
+              <Metric value={EMPTY_VALUE} label="bounce rate" days={stats!.days} />
+            </div>
           ) : (
             <p className="type-body-sm text-text-2">No visitors in this range.</p>
           ))}
@@ -158,6 +224,28 @@ export function Dashboard() {
       <Chart
         type="line"
         title="Visitors and pageviews"
+        actions={(filters.source !== null || filters.path !== null) && (
+          <ChipGroup aria-label="Filters">
+            {filters.path !== null && (
+              <Chip
+                onRemove={() => filter({ ...filters, path: null })}
+                removeLabel={`Remove page filter ${filters.path}`}
+                focusAfterEmpty={heading as RefObject<HTMLElement>}
+              >
+                Page: {filters.path}
+              </Chip>
+            )}
+            {filters.source !== null && (
+              <Chip
+                onRemove={() => filter({ ...filters, source: null })}
+                removeLabel={`Remove referrer filter ${filters.source || "direct"}`}
+                focusAfterEmpty={heading as RefObject<HTMLElement>}
+              >
+                Ref: {filters.source || "direct"}
+              </Chip>
+            )}
+          </ChipGroup>
+        )}
         label={`Visitors and pageviews, last ${stats?.days ?? days} days`}
         data={totals?.pageviews ? stats!.daily : []}
         xKey="day"
@@ -172,7 +260,7 @@ export function Dashboard() {
 
       <Table
         title="Pages"
-        footer="Time is the average per view, counted only while the page is visible. Read means scrolled at least 75%."
+        footer="Select a page or referrer to filter. Time is the average per view while the page is visible. Read means scrolled at least 75%."
       >
         <TableHeader>
           <TableRow>
@@ -188,8 +276,16 @@ export function Dashboard() {
             <TableLoading columns={[{}, { numeric: true }, { numeric: true }, { numeric: true }]} />
           ) : pages.length ? (
             pages.map((p) => (
-              <TableRow key={p.path}>
-                <TableCell mono className="whitespace-normal">{breakable(p.path)}</TableCell>
+              <TableRow key={p.path} open={filters.path === p.path}>
+                <TableCell mono className="whitespace-normal">
+                  <a
+                    {...filterLink({ ...filters, path: filters.path === p.path ? null : p.path })}
+                    aria-current={filters.path === p.path || undefined}
+                    className="hover:underline"
+                  >
+                    {breakable(p.path)}
+                  </a>
+                </TableCell>
                 <TableCell numeric>{count(p.pageviews)}</TableCell>
                 <TableCell numeric className="hidden sm:table-cell">{count(p.visitors)}</TableCell>
                 <TableCell numeric>{p.engaged ? seconds(p.avg_ms) : EMPTY_VALUE}</TableCell>
@@ -214,8 +310,16 @@ export function Dashboard() {
             <TableLoading columns={[{}, { numeric: true }]} />
           ) : stats.referrers.length ? (
             stats.referrers.map((r) => (
-              <TableRow key={r.source ?? ""}>
-                <TableCell>{r.source ?? "Direct or unknown"}</TableCell>
+              <TableRow key={r.source ?? ""} open={filters.source === (r.source ?? "")}>
+                <TableCell className="whitespace-normal">
+                  <a
+                    {...filterLink({ ...filters, source: filters.source === (r.source ?? "") ? null : r.source ?? "" })}
+                    aria-current={filters.source === (r.source ?? "") || undefined}
+                    className="hover:underline"
+                  >
+                    {r.source ?? "Direct or unknown"}
+                  </a>
+                </TableCell>
                 <TableCell numeric>{count(r.visits)}</TableCell>
               </TableRow>
             ))

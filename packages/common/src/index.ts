@@ -28,11 +28,19 @@ export const RANGES = [7, 30, 90] as const;
 // label is the site's public hostname without www, or its key when it only has local origins.
 export type Site = { key: string; label: string };
 
+export type Totals = { pageviews: number; visitors: number; sessions: number; returning: number };
+
+// source is a referrer host, "" for direct or unknown; null means no filter.
+export type Filters = { source: string | null; path: string | null };
+
 export type Stats = {
   sites: Site[];
   site: string;
   days: number;
-  totals: { pageviews: number; visitors: number; sessions: number; returning: number };
+  filters: Filters;
+  totals: Totals;
+  // The same filters over the window of the same length just before.
+  previous: Totals;
   daily: { day: string; pageviews: number; visitors: number }[];
   pages: {
     path: string;

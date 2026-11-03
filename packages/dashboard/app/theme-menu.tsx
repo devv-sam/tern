@@ -14,6 +14,11 @@ type Theme = "light" | "dark" | "system";
 const icons = { light: Light, dark: Dark, system: System };
 const names = { light: "Light", dark: "Dark", system: "Match system" };
 
+function apply(theme: Theme) {
+  const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+}
+
 function stored(): Theme {
   try {
     const t = localStorage.getItem(THEME_KEY);
@@ -26,7 +31,12 @@ function stored(): Theme {
 // layout.tsx's head script applies the stored choice on load and follows the system while it is "system".
 export function ThemeMenu() {
   const [theme, setTheme] = useState<Theme>("system");
-  useEffect(() => setTheme(stored()), []);
+  // Re-applies on mount too, in case anything replaced <html> after the head script ran.
+  useEffect(() => {
+    const t = stored();
+    setTheme(t);
+    apply(t);
+  }, []);
 
   function choose(next: Theme) {
     setTheme(next);
@@ -34,8 +44,7 @@ export function ThemeMenu() {
       if (next === "system") localStorage.removeItem(THEME_KEY);
       else localStorage.setItem(THEME_KEY, next);
     } catch {}
-    const dark = next === "dark" || (next === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    apply(next);
   }
 
   return (
