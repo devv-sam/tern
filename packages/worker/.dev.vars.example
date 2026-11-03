@@ -1,2 +1,3 @@
-# Copy to .dev.vars for local dev. In production set with: wrangler secret put DASHBOARD_PASSWORD
+# Copy to .dev.vars for local dev. In production set secrets with: wrangler secret put <NAME>
 DASHBOARD_PASSWORD=change-me
+SITES={"demo":["http://localhost:8787","http://localhost:3000"]}

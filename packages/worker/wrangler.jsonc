@@ -11,13 +11,12 @@
     {
       "binding": "DB",
       "database_name": "tern",
-      // Placeholder: local dev ignores it. Replaced by the real id from `wrangler d1 create`.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // No database_id: the first `wrangler deploy` creates the database and binds it by name.
       "migrations_dir": "migrations"
     }
   ],
   "vars": {
-    // Comma-separated origins allowed to POST /collect.
-    "ALLOWED_ORIGINS": ""
+    // JSON string: site key -> origins allowed to send events for it.
+    "SITES": "{}"
   }
 }

@@ -1,8 +1,22 @@
-// Codename lives here (plus root package.json and worker/wrangler.jsonc). See README "Renaming".
+// Codename lives here, in the root package.json and in worker/wrangler.jsonc. See README "Renaming".
 export const APP_NAME = "tern";
 
-// Placeholder; the real event schema is designed in build step 2.
+export type EventType = "pageview" | "engagement" | "outbound" | "custom";
+
 export type EventPayload = {
-  type: string;
+  site: string;
+  type: EventType;
+  visitor_id: string;
+  session_id: string;
   path: string;
+  name?: string;
+  referrer?: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_term?: string;
+  utm_content?: string;
+  duration_ms?: number;
+  scroll_pct?: number;
+  props?: Record<string, unknown>;
 };
