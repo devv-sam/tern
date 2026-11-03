@@ -3,10 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --minify --format=iife --target=es2017 --outfile=../dashboard/public/s.js"
+    "build": "esbuild src/index.ts --bundle --minify --format=iife --target=es2017 --outfile=../dashboard/public/s.js",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "common": "workspace:*",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
   }
 }

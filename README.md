@@ -31,6 +31,26 @@ pnpm --filter worker exec wrangler d1 execute DB --local --command "select * fro
 pnpm --filter worker test
 ```
 
+## Adding the tracker to a site
+
+```html
+<script defer src="https://<your-worker-host>/s.js" data-site="portfolio"></script>
+```
+
+It sends a pageview on load and on client-side route changes, an engagement event (visible time and max scroll %) when the page is hidden or the route changes, and an outbound event for clicks on external links. Custom events:
+
+```js
+window.tern("signup", { plan: "pro" });
+```
+
+To exclude your own visits, open any tracked page once per browser with `?tern_optout=1` (`?tern_optout=0` undoes it).
+
+To test the tracker locally, run `pnpm dev`, then serve the test page on an allowed origin and open http://localhost:3000:
+
+```bash
+python3 -m http.server 3000 -d packages/tracker/test
+```
+
 ## Config
 
 `SITES` (in `wrangler.jsonc`, overridden locally by `.dev.vars`) is a JSON string mapping each public site key to the origins allowed to send events for it:
@@ -48,6 +68,8 @@ The codename appears in exactly three places:
 1. `package.json` → `name`
 2. `packages/worker/wrangler.jsonc` → `name` and `database_name`
 3. `packages/common/src/index.ts` → `APP_NAME`
+
+`APP_NAME` also names the public `window.tern()` function and the `tern_*` localStorage keys, so sites calling it need updating after a rename.
 
 ## License
 

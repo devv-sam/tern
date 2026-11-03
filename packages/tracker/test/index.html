@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tracker test page</title>
+  <script defer src="http://localhost:8787/s.js" data-site="demo"></script>
+  <style>body { font-family: system-ui; max-width: 40rem; margin: 2rem auto; padding: 0 1rem } .tall { height: 300vh }</style>
+</head>
+<body>
+  <h1>Tracker test page</h1>
+  <p>Serve on :3000 (an origin allowed for the <code>demo</code> site), with <code>pnpm dev</code> running.</p>
+  <button id="spa">SPA navigate to /about</button>
+  <button id="custom">Fire custom event</button>
+  <a id="out" href="https://example.com/docs?ref=x">Outbound link</a>
+  <div class="tall"></div>
+  <p>Bottom of page</p>
+  <script>
+    document.getElementById("spa").onclick = () => history.pushState({}, "", "/about");
+    document.getElementById("custom").onclick = () => window.tern("signup", { plan: "pro" });
+  </script>
+</body>
+</html>
