@@ -1,9 +1,9 @@
-import { APP_NAME } from "common";
+import { Dashboard } from "./dashboard";
 
 export default function Home() {
   return (
-    <main className="flex flex-1 items-center justify-center bg-background text-foreground">
-      <h1 className="text-2xl font-semibold">{APP_NAME} dashboard</h1>
-    </main>
+    <div className="min-h-dvh bg-page text-text-1">
+      <Dashboard />
+    </div>
   );
 }

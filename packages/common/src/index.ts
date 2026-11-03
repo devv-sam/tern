@@ -20,3 +20,23 @@ export type EventPayload = {
   scroll_pct?: number;
   props?: Record<string, unknown>;
 };
+
+export const RANGES = [7, 30, 90] as const;
+
+export type Stats = {
+  sites: string[];
+  site: string;
+  days: number;
+  totals: { pageviews: number; visitors: number; sessions: number; returning: number };
+  daily: { day: string; pageviews: number; visitors: number }[];
+  pages: {
+    path: string;
+    pageviews: number;
+    visitors: number;
+    avg_ms: number;
+    engaged: number;
+    read75: number;
+  }[];
+  // source is the referrer host, null for direct or unknown.
+  referrers: { source: string | null; visits: number }[];
+};

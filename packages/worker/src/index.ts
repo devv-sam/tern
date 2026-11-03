@@ -1,4 +1,7 @@
+import { RANGES, type Stats } from "common";
+import { checkPassword, clearCookie, isAuthed, sessionCookie } from "./auth";
 import { toRow } from "./collect";
+import { getStats } from "./stats";
 import { parseUA } from "./ua";
 
 // Static assets (dashboard, s.js) are served before this runs; only unmatched requests reach here.
@@ -6,6 +9,7 @@ export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "POST" && url.pathname === "/collect") return collect(request, env);
+    if (url.pathname.startsWith("/api/")) return api(request, env, url);
     return new Response("not found", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;
@@ -41,4 +45,37 @@ async function collect(request: Request, env: Env): Promise<Response> {
     .bind(...Object.values(full))
     .run();
   return new Response(null, { status: 204 });
+}
+
+async function api(request: Request, env: Env, url: URL): Promise<Response> {
+  const password = env.DASHBOARD_PASSWORD;
+  if (!password) return new Response("DASHBOARD_PASSWORD is not set", { status: 500 });
+  const route = `${request.method} ${url.pathname}`;
+
+  if (route === "POST /api/login") {
+    const body = (await request.json().catch(() => null)) as { password?: unknown } | null;
+    if (typeof body?.password !== "string" || !(await checkPassword(body.password, password))) {
+      return new Response("wrong password", { status: 401 });
+    }
+    const cookie = await sessionCookie(password, url.protocol === "https:");
+    return new Response(null, { status: 204, headers: { "Set-Cookie": cookie } });
+  }
+  if (route === "POST /api/logout") {
+    return new Response(null, { status: 204, headers: { "Set-Cookie": clearCookie } });
+  }
+  if (!(await isAuthed(request, password))) return new Response("unauthorized", { status: 401 });
+
+  if (route === "GET /api/stats") {
+    const sites = Object.keys(JSON.parse(env.SITES) as Record<string, string[]>);
+    const site = sites.includes(url.searchParams.get("site") ?? "") ? url.searchParams.get("site")! : sites[0];
+    const days = Number(url.searchParams.get("days"));
+    const tz = Number(url.searchParams.get("tz"));
+    if (!site) return new Response("no sites configured", { status: 404 });
+    if (!(RANGES as readonly number[]).includes(days) || !Number.isInteger(tz) || Math.abs(tz) > 840) {
+      return new Response("bad query", { status: 400 });
+    }
+    const stats: Stats = { sites, site, days, ...(await getStats(env.DB, site, days, tz)) };
+    return Response.json(stats, { headers: { "Cache-Control": "no-store" } });
+  }
+  return new Response("not found", { status: 404 });
 }

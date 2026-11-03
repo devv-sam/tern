@@ -21,7 +21,6 @@ pnpm install
 cp packages/worker/.dev.vars.example packages/worker/.dev.vars
 pnpm --filter worker exec wrangler d1 migrations apply DB --local
 pnpm dev        # builds tracker + dashboard, runs wrangler dev on http://localhost:8787
-pnpm dev:ui     # next dev, for fast dashboard UI iteration
 ```
 
 ```bash
@@ -29,6 +28,16 @@ curl -X POST localhost:8787/collect -H 'Origin: http://localhost:8787' -H 'User-
   -d '{"site":"demo","type":"pageview","visitor_id":"v1","session_id":"s1","path":"/"}'
 pnpm --filter worker exec wrangler d1 execute DB --local --command "select * from events"
 pnpm --filter worker test
+```
+
+## Dashboard
+
+Open the Worker's root URL (http://localhost:8787 locally) and sign in with `DASHBOARD_PASSWORD`. It shows visitors, pageviews, visits and returning visitors, a daily chart, pages with average visible time and read rate (share of visits that scrolled 75%), and referrers. Days split at the viewer's local midnight.
+
+The UI is built with the [Glaze](https://design.how/systems/glaze) design system. Its rules live in `packages/dashboard/.claude/skills/glaze/SKILL.md`; check changes with:
+
+```bash
+cd packages/dashboard && npx eslint -c glaze.eslint.config.mjs .
 ```
 
 ## Adding the tracker to a site
