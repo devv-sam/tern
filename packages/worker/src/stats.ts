@@ -1,6 +1,7 @@
 import { BOUNCE_MS, type Filters, type Stats, type Totals } from "common";
 
-const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
 
 // Every query starts from this scope. ?1 site, ?2 window start, ?3 window end, ?4 referrer source ("" for direct),
 // ?5 path. Filters work on visits: a source keeps visits that came from it, a path keeps visits that saw it and
@@ -49,25 +50,31 @@ export async function getStats(
   db: D1Database, site: string, days: number, tzOffsetMin: number, filters: Filters,
 ) {
   const offsetMs = tzOffsetMin * 60_000;
-  const startOfToday = Math.floor((Date.now() - offsetMs) / DAY_MS) * DAY_MS;
-  const sinceLocal = startOfToday - (days - 1) * DAY_MS;
+  // The 24-hour range is 24 hourly buckets ending with the current hour; the others are whole local days.
+  const hourly = days === 1;
+  const step = hourly ? HOUR_MS : DAY_MS;
+  const buckets = hourly ? 24 : days;
+  const bucket = (col: string) =>
+    hourly ? `strftime('%Y-%m-%dT%H:00', (${col} - ?6) / 1000, 'unixepoch')` : `date((${col} - ?6) / 1000, 'unixepoch')`;
+  const current = Math.floor((Date.now() - offsetMs) / step) * step;
+  const sinceLocal = current - (buckets - 1) * step;
   const since = sinceLocal + offsetMs;
-  const until = since + days * DAY_MS;
-  const before = since - days * DAY_MS;
+  const until = since + buckets * step;
+  const before = since - buckets * step;
 
   const q = (sql: string, from: number, to: number, ...extra: unknown[]) =>
     db.prepare(sql).bind(site, from, to, filters.source, filters.path, ...extra);
-  const [totals, returning, prevTotals, prevReturning, daily, dailyBounce, pages, referrers] = await db.batch([
+  const [totals, returning, prevTotals, prevReturning, daily, dailyBounce, pages, referrers, devices] = await db.batch([
     q(TOTALS, since, until),
     q(RETURNING, since, until),
     q(TOTALS, before, since),
     q(RETURNING, before, since),
     q(`${SCOPE}
-      SELECT date((ts - ?6) / 1000, 'unixepoch') day, count(*) pageviews, count(DISTINCT visitor_id) visitors
+      SELECT ${bucket("ts")} day, count(*) pageviews, count(DISTINCT visitor_id) visitors
       FROM ev WHERE type = 'pageview' GROUP BY day`, since, until, offsetMs),
-    // A visit counts on the day of its first pageview.
+    // A visit counts in the bucket of its first pageview.
     q(`${SCOPE}
-      SELECT date((start - ?6) / 1000, 'unixepoch') day, count(*) visits,
+      SELECT ${bucket("start")} day, count(*) visits,
         coalesce(sum(views = 1 AND visible < ${BOUNCE_MS}), 0) bounces
       FROM (
         SELECT min(CASE WHEN type = 'pageview' THEN ts END) start, sum(type = 'pageview') views,
@@ -90,14 +97,17 @@ export async function getStats(
       GROUP BY views.path ORDER BY views.pageviews DESC`, since, until),
     q(`${SCOPE}
       SELECT source, count(*) visits FROM kept GROUP BY source ORDER BY visits DESC LIMIT 20`, since, until),
+    q(`${SCOPE}
+      SELECT device, count(DISTINCT session_id) visits FROM ev WHERE type = 'pageview'
+      GROUP BY device ORDER BY visits DESC`, since, until),
   ]);
 
   type Day = { day: string; pageviews: number; visitors: number };
   type DayBounce = { day: string; visits: number; bounces: number };
   const byDay = new Map((daily.results as Day[]).map((d) => [d.day, d]));
   const bounceByDay = new Map((dailyBounce.results as DayBounce[]).map((d) => [d.day, d]));
-  const filled = Array.from({ length: days }, (_, i) => {
-    const day = new Date(sinceLocal + i * DAY_MS).toISOString().slice(0, 10);
+  const filled = Array.from({ length: buckets }, (_, i) => {
+    const day = new Date(sinceLocal + i * step).toISOString().slice(0, hourly ? 16 : 10);
     const b = bounceByDay.get(day);
     return {
       ...(byDay.get(day) ?? { day, pageviews: 0, visitors: 0 }),
@@ -114,5 +124,6 @@ export async function getStats(
     daily: filled,
     pages: pages.results as Stats["pages"],
     referrers: referrers.results as Stats["referrers"],
+    devices: devices.results as Stats["devices"],
   };
 }

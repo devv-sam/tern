@@ -23,7 +23,8 @@ export type EventPayload = {
 
 export const THEME_KEY = `${APP_NAME}_theme`;
 
-export const RANGES = [7, 30, 90] as const;
+// In days; 1 is the last 24 hours, bucketed by hour.
+export const RANGES = [1, 7, 30, 90] as const;
 
 // label is the site's public hostname without www, or its key when it only has local origins.
 export type Site = { key: string; label: string };
@@ -44,7 +45,8 @@ export type Stats = {
   totals: Totals;
   // The same filters over the window of the same length just before.
   previous: Totals;
-  // bounce_rate is a percentage of the visits that started that day, null when none did.
+  // day is YYYY-MM-DD, or YYYY-MM-DDTHH:00 for the 24-hour range. bounce_rate is a percentage of the visits that
+  // started in that bucket, null when none did.
   daily: { day: string; pageviews: number; visitors: number; bounce_rate: number | null }[];
   pages: {
     path: string;
@@ -56,4 +58,6 @@ export type Stats = {
   }[];
   // source is the referrer host, null for direct or unknown.
   referrers: { source: string | null; visits: number }[];
+  // device is "desktop", "mobile" or "tablet", null for events stored without one.
+  devices: { device: string | null; visits: number }[];
 };
