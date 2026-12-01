@@ -30,9 +30,10 @@ const breakable = (path: string) =>
 type Delta = { text: string; tone: string; spoken?: string };
 const NO_CHANGE: Delta = { text: "–", spoken: "no change", tone: "text-text-2" };
 
-// Change against the previous period, green when it went the good way; "new" when there was nothing to compare with.
-function change(now: number, before: number, lowerIsBetter = false): Delta {
-  if (!before) return now ? { text: "new", tone: "text-text-2" } : NO_CHANGE;
+// Change against the previous period, green when it went the good way. Nothing when the previous period had no
+// data, which mostly means it predates tracking, so a percentage would be meaningless.
+function change(now: number, before: number, lowerIsBetter = false): Delta | undefined {
+  if (!before) return now ? undefined : NO_CHANGE;
   const pct = Math.round(((now - before) / before) * 100);
   if (!pct) return NO_CHANGE;
   const better = lowerIsBetter ? pct < 0 : pct > 0;
@@ -40,8 +41,8 @@ function change(now: number, before: number, lowerIsBetter = false): Delta {
 }
 
 // A rate's change in percentage points, since "+25%" on a 40% rate is easy to misread.
-function pointsChange(now: number, before: number | null): Delta {
-  if (before === null) return { text: "new", tone: "text-text-2" };
+function pointsChange(now: number, before: number | null): Delta | undefined {
+  if (before === null) return undefined;
   const pts = Math.round((now - before) * 100);
   if (!pts) return NO_CHANGE;
   return { text: `${pts > 0 ? "+" : ""}${pts} pts`, tone: pts < 0 ? "text-ok-text" : "text-fail-text" };
@@ -54,14 +55,18 @@ function Metric({ value, label, delta, days }: { value: string; label: string; d
       <Morph className="min-h-lh type-heading data">{value}</Morph>
       <span className="type-body-sm text-text-2">{label}</span>
       <span className={cn("min-h-lh type-label data", delta?.tone)}>
-        {delta && <Morph spoken={`${delta.spoken ?? delta.text} vs the previous ${days} days`}>{delta.text}</Morph>}
+        {delta && <Morph spoken={`${delta.spoken ?? delta.text} vs the previous ${span(days)}`}>{delta.text}</Morph>}
       </span>
     </p>
   );
 }
 const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : EMPTY_VALUE);
+// Hourly buckets (YYYY-MM-DDTHH:00) show the hour; daily ones the date.
 const dayLabel = (day: unknown) =>
-  new Date(`${day}T00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  String(day).length > 10
+    ? new Date(String(day)).toLocaleTimeString(undefined, { hour: "numeric" })
+    : new Date(`${day}T00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const span = (days: number) => (days === 1 ? "24 hours" : `${days} days`);
 
 export function Dashboard() {
   // The app and filters live in the URL so a reload or a bookmark keeps them; ref present but empty means direct.
@@ -237,7 +242,7 @@ export function Dashboard() {
         </div>
         <SegmentedControl size="sm" aria-label="Date range" value={String(days)} onValueChange={(v) => setDays(Number(v))}>
           {RANGES.map((r) => (
-            <SegmentedControlItem key={r} value={String(r)} aria-label={`${r} days`}>{r}d</SegmentedControlItem>
+            <SegmentedControlItem key={r} value={String(r)} aria-label={span(r)}>{r === 1 ? "24h" : `${r}d`}</SegmentedControlItem>
           ))}
         </SegmentedControl>
       </div>
@@ -287,15 +292,15 @@ export function Dashboard() {
         empty="No pageviews in this range"
         {...(chartMetric === "traffic"
           ? {
-            label: `Visitors and pageviews, last ${stats?.days ?? days} days`,
+            label: `Visitors and pageviews, last ${span(stats?.days ?? days)}`,
             unit: "count" as const,
-            config: { day: { label: "Day" }, visitors: { label: "Visitors" }, pageviews: { label: "Pageviews" } },
+            config: { day: { label: days === 1 ? "Hour" : "Day" }, visitors: { label: "Visitors" }, pageviews: { label: "Pageviews" } },
           }
           : {
-            label: `Bounce rate, last ${stats?.days ?? days} days`,
+            label: `Bounce rate, last ${span(stats?.days ?? days)}`,
             // Glaze's units are counts and durations only, so a percentage formats itself.
             valueFormat: (v: number) => `${v}%`,
-            config: { day: { label: "Day" }, bounce_rate: { label: "Bounce rate" } },
+            config: { day: { label: days === 1 ? "Hour" : "Day" }, bounce_rate: { label: "Bounce rate" } },
           })}
       />
 
@@ -366,6 +371,31 @@ export function Dashboard() {
             ))
           ) : (
             <TableEmpty colSpan={2} title="No visits in this range" />
+          )}
+        </TableBody>
+      </Table>
+
+      <Table title="Devices">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Device</TableHead>
+            <TableHead numeric>Visits</TableHead>
+            <TableHead numeric>Share</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {!stats ? (
+            <TableLoading columns={[{}, { numeric: true }, { numeric: true }]} />
+          ) : stats.devices.length ? (
+            stats.devices.map((d) => (
+              <TableRow key={d.device ?? ""}>
+                <TableCell className="capitalize">{d.device ?? "Unknown"}</TableCell>
+                <TableCell numeric>{count(d.visits)}</TableCell>
+                <TableCell numeric>{percent(d.visits, stats.devices.reduce((n, x) => n + x.visits, 0))}</TableCell>
+              </TableRow>
+            ))
+          ) : (
+            <TableEmpty colSpan={3} title="No visits in this range" />
           )}
         </TableBody>
       </Table>
