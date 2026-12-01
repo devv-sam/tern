@@ -32,20 +32,11 @@ const NO_CHANGE: Delta = { text: "–", spoken: "no change", tone: "text-text-2"
 
 // Change against the previous period, green when it went the good way. Nothing when the previous period had no
 // data, which mostly means it predates tracking, so a percentage would be meaningless.
-function change(now: number, before: number, lowerIsBetter = false): Delta | undefined {
+function change(now: number, before: number): Delta | undefined {
   if (!before) return now ? undefined : NO_CHANGE;
   const pct = Math.round(((now - before) / before) * 100);
   if (!pct) return NO_CHANGE;
-  const better = lowerIsBetter ? pct < 0 : pct > 0;
-  return { text: `${pct > 0 ? "+" : ""}${pct}%`, tone: better ? "text-ok-text" : "text-fail-text" };
-}
-
-// A rate's change in percentage points, since "+25%" on a 40% rate is easy to misread.
-function pointsChange(now: number, before: number | null): Delta | undefined {
-  if (before === null) return undefined;
-  const pts = Math.round((now - before) * 100);
-  if (!pts) return NO_CHANGE;
-  return { text: `${pts > 0 ? "+" : ""}${pts} pts`, tone: pts < 0 ? "text-ok-text" : "text-fail-text" };
+  return { text: `${pct > 0 ? "+" : ""}${pct}%`, tone: pct > 0 ? "text-ok-text" : "text-fail-text" };
 }
 
 // Stacked on phones so three fit side by side; min-h-lh holds each line's height while a value is still empty.
@@ -234,9 +225,6 @@ export function Dashboard() {
           <Metric
             value={totals ? percent(totals.bounces, totals.sessions) : ""}
             label="bounce rate"
-            delta={totals && previous && totals.sessions
-              ? pointsChange(totals.bounces / totals.sessions, previous.sessions ? previous.bounces / previous.sessions : null)
-              : undefined}
             days={days}
           />
         </div>
