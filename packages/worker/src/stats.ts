@@ -50,25 +50,27 @@ export async function getStats(
   db: D1Database, site: string, days: number, tzOffsetMin: number, filters: Filters,
 ) {
   const offsetMs = tzOffsetMin * 60_000;
-  // The 24-hour range is 24 hourly buckets ending with the current hour; the others are whole local days.
+  // Today runs from the viewer's midnight, in hourly buckets up to the current hour, and compares with yesterday up to
+  // the same time. The other ranges are whole local days, compared with the same number of days just before.
   const hourly = days === 1;
   const step = hourly ? HOUR_MS : DAY_MS;
-  const buckets = hourly ? 24 : days;
   const bucket = (col: string) =>
     hourly ? `strftime('%Y-%m-%dT%H:00', (${col} - ?6) / 1000, 'unixepoch')` : `date((${col} - ?6) / 1000, 'unixepoch')`;
-  const current = Math.floor((Date.now() - offsetMs) / step) * step;
-  const sinceLocal = current - (buckets - 1) * step;
+  const now = Date.now();
+  const startOfToday = Math.floor((now - offsetMs) / DAY_MS) * DAY_MS;
+  const buckets = hourly ? Math.floor((now - offsetMs - startOfToday) / HOUR_MS) + 1 : days;
+  const sinceLocal = hourly ? startOfToday : startOfToday - (days - 1) * DAY_MS;
   const since = sinceLocal + offsetMs;
   const until = since + buckets * step;
-  const before = since - buckets * step;
+  const [before, beforeEnd] = hourly ? [since - DAY_MS, now - DAY_MS] : [since - days * DAY_MS, since];
 
   const q = (sql: string, from: number, to: number, ...extra: unknown[]) =>
     db.prepare(sql).bind(site, from, to, filters.source, filters.path, ...extra);
   const [totals, returning, prevTotals, prevReturning, daily, dailyBounce, pages, referrers, devices] = await db.batch([
     q(TOTALS, since, until),
     q(RETURNING, since, until),
-    q(TOTALS, before, since),
-    q(RETURNING, before, since),
+    q(TOTALS, before, beforeEnd),
+    q(RETURNING, before, beforeEnd),
     q(`${SCOPE}
       SELECT ${bucket("ts")} day, count(*) pageviews, count(DISTINCT visitor_id) visitors
       FROM ev WHERE type = 'pageview' GROUP BY day`, since, until, offsetMs),

@@ -46,7 +46,7 @@ function Metric({ value, label, delta, days }: { value: string; label: string; d
       <Morph className="min-h-lh type-heading data">{value}</Morph>
       <span className="type-body-sm text-text-2">{label}</span>
       <span className={cn("min-h-lh type-label data", delta?.tone)}>
-        {delta && <Morph spoken={`${delta.spoken ?? delta.text} vs the previous ${span(days)}`}>{delta.text}</Morph>}
+        {delta && <Morph spoken={`${delta.spoken ?? delta.text} vs ${days === 1 ? "yesterday at this time" : `the previous ${days} days`}`}>{delta.text}</Morph>}
       </span>
     </p>
   );
@@ -57,7 +57,7 @@ const dayLabel = (day: unknown) =>
   String(day).length > 10
     ? new Date(String(day)).toLocaleTimeString(undefined, { hour: "numeric" })
     : new Date(`${day}T00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-const span = (days: number) => (days === 1 ? "24 hours" : `${days} days`);
+const span = (days: number) => (days === 1 ? "today" : `last ${days} days`);
 
 export function Dashboard() {
   // The app and filters live in the URL so a reload or a bookmark keeps them; ref present but empty means direct.
@@ -230,7 +230,7 @@ export function Dashboard() {
         </div>
         <SegmentedControl size="sm" aria-label="Date range" value={String(days)} onValueChange={(v) => setDays(Number(v))}>
           {RANGES.map((r) => (
-            <SegmentedControlItem key={r} value={String(r)} aria-label={span(r)}>{r === 1 ? "24h" : `${r}d`}</SegmentedControlItem>
+            <SegmentedControlItem key={r} value={String(r)} aria-label={r === 1 ? "Today" : `${r} days`}>{r === 1 ? "Today" : `${r}d`}</SegmentedControlItem>
           ))}
         </SegmentedControl>
       </div>
@@ -280,12 +280,12 @@ export function Dashboard() {
         empty="No pageviews in this range"
         {...(chartMetric === "traffic"
           ? {
-            label: `Visitors and pageviews, last ${span(stats?.days ?? days)}`,
+            label: `Visitors and pageviews, ${span(stats?.days ?? days)}`,
             unit: "count" as const,
             config: { day: { label: days === 1 ? "Hour" : "Day" }, visitors: { label: "Visitors" }, pageviews: { label: "Pageviews" } },
           }
           : {
-            label: `Bounce rate, last ${span(stats?.days ?? days)}`,
+            label: `Bounce rate, ${span(stats?.days ?? days)}`,
             // Glaze's units are counts and durations only, so a percentage formats itself.
             valueFormat: (v: number) => `${v}%`,
             config: { day: { label: days === 1 ? "Hour" : "Day" }, bounce_rate: { label: "Bounce rate" } },

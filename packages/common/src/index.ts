@@ -23,7 +23,7 @@ export type EventPayload = {
 
 export const THEME_KEY = `${APP_NAME}_theme`;
 
-// In days; 1 is the last 24 hours, bucketed by hour.
+// In days; 1 is today so far, bucketed by hour.
 export const RANGES = [1, 7, 30, 90] as const;
 
 // label is the site's public hostname without www, or its key when it only has local origins.
@@ -45,7 +45,7 @@ export type Stats = {
   totals: Totals;
   // The same filters over the window of the same length just before.
   previous: Totals;
-  // day is YYYY-MM-DD, or YYYY-MM-DDTHH:00 for the 24-hour range. bounce_rate is a percentage of the visits that
+  // day is YYYY-MM-DD, or YYYY-MM-DDTHH:00 for today. bounce_rate is a percentage of the visits that
   // started in that bucket, null when none did.
   daily: { day: string; pageviews: number; visitors: number; bounce_rate: number | null }[];
   pages: {
